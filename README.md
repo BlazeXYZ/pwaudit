@@ -304,7 +304,7 @@ Each row gives the choice, the alternative rejected, and why.
 | **`Add-Padding` header** | Plain responses | Without it, response size can reveal which bucket was queried, even over HTTPS. |
 | **Per-run prefix cache** | A request for every password | Fewer requests, and the server cannot see how many of your passwords share a bucket. |
 | **Zero dependencies** | `requests`, `click`, `rich`, `zxcvbn` | Every dependency in a security tool is code that handles your passwords and could be compromised in the supply chain. The standard library covers HTTPS (`urllib`, which verifies certificates by default since PEP 476), hashing, argument parsing and hidden input. |
-| **Strip a UTF-8 BOM from input** | Read the file as-is | Notepad and PowerShell can start files with an invisible BOM character. It gets hashed into the first password, which produces a wrong hash and a false "not found in breaches". This was a real bug, now covered by a test. |
+| **Detect a UTF-8 or UTF-16 BOM in input** | Read the file as-is | Notepad and PowerShell can start files with an invisible BOM character. A UTF-8 BOM gets hashed into the first password, which gives a false "not found in breaches". UTF-16 text read as UTF-8 garbles every password, which gives the same false result or crashes the audit. These were real bugs, now covered by tests. |
 
 ### Strength model
 
@@ -351,14 +351,14 @@ A password tool handles the most sensitive input there is, so the threat model i
 
 ## Testing and CI
 
-`python -m unittest -v` runs 37 tests in under a second, with no network access. A fake HIBP that returns realistic padded responses replaces the network.
+`python -m unittest -v` runs 38 tests in under a second, with no network access. A fake HIBP that returns realistic padded responses replaces the network.
 
 | Area | What is checked |
 | --- | --- |
 | Hashing | The known SHA-1 test vector for `password`, and the 5/35 prefix/suffix split. |
 | Protocol | Found, not found, padding rows (count 0) mean "not found", a malformed response raises an error. |
 | **Privacy** | A spy fetcher proves only the 5-character prefix leaves. Text and JSON output never contain the password. Findings never quote fragments of it. The passphrase finding never names the words. `--offline` makes zero network calls. |
-| Robustness | Network failure becomes a report and exit 2. Missing file. Same prefix fetched once. A UTF-8 BOM is not hashed into the password. |
+| Robustness | Network failure becomes a report and exit 2. Missing file. Same prefix fetched once. UTF-8 and UTF-16 files with a BOM are read correctly, from a file or stdin. |
 | Strength model | Pool sizes, sequences, keyboard walks, repeats, years, leetspeak, common-password variants, word splitting with and without separators, capitalisation and leet costs, custom dictionaries, and the invariant effective ≤ raw. |
 
 GitHub Actions runs the suite on Ubuntu (Python 3.10, the oldest supported version, and 3.14), Windows and macOS (3.14), plus an end-to-end CLI smoke test.

@@ -8,6 +8,7 @@ output. Batch results are labelled by line number only.
 from __future__ import annotations
 
 import argparse
+import codecs
 import getpass
 import json
 import os
@@ -53,17 +54,25 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _decode(data: bytes, encoding: str, errors: str) -> str:
+    # Notepad and PowerShell can start files with a BOM. Reading one wrong puts
+    # garbage in the password, giving a wrong hash and a false "not found".
+    if data.startswith(codecs.BOM_UTF8):
+        encoding = "utf-8-sig"
+    elif data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        encoding = "utf-16"
+    return data.decode(encoding, errors)
+
+
 def read_passwords(args: argparse.Namespace) -> list[tuple[str, str]]:
     """Return [(label, password)]. Labels never contain password material."""
     if args.file:
         if args.file == "-":
-            text = sys.stdin.read()
+            text = _decode(sys.stdin.buffer.read(), sys.stdin.encoding, sys.stdin.errors)
         else:
-            with open(args.file, encoding="utf-8", errors="replace") as fh:
-                text = fh.read()
-        # A BOM (Notepad, PowerShell) would otherwise be hashed into the first
-        # password, giving a wrong hash and a false "not found".
-        lines = text.removeprefix("﻿").splitlines()
+            with open(args.file, "rb") as fh:
+                text = _decode(fh.read(), "utf-8", "replace")
+        lines = text.splitlines()
         return [(f"line {n}", line) for n, line in enumerate(lines, 1) if line]
     password = getpass.getpass("Password to audit (input hidden): ")
     return [("input", password)] if password else []

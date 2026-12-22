@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from unittest import mock
 
 from pwaudit.breach import (
     BreachCheckError,
@@ -121,13 +122,25 @@ class CliTests(unittest.TestCase):
         self.assertIn("unavailable", out)
 
     def test_bom_is_not_hashed_into_first_password(self):
-        fd, path = tempfile.mkstemp()
-        with os.fdopen(fd, "wb") as fh:
-            fh.write("﻿password\r\n".encode("utf-8"))
-        self.addCleanup(os.remove, path)
-        code, out = self.run_cli(["-f", path])
-        self.assertEqual(code, 1)
-        self.assertIn("10,434,004", out)
+        for encoding in ("utf-8", "utf-16-le", "utf-16-be"):
+            with self.subTest(encoding=encoding):
+                fd, path = tempfile.mkstemp()
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write("\ufeffpassword\r\n".encode(encoding))
+                self.addCleanup(os.remove, path)
+                code, out = self.run_cli(["-f", path])
+                self.assertEqual(code, 1)
+                self.assertIn("10,434,004", out)
+
+    def test_bom_on_stdin_is_not_hashed_into_first_password(self):
+        for encoding in ("utf-8", "utf-16-le", "utf-16-be"):
+            with self.subTest(encoding=encoding):
+                data = io.BytesIO("\ufeffpassword\r\n".encode(encoding))
+                # cp1252 is a common Windows default for redirected input.
+                with mock.patch("sys.stdin", io.TextIOWrapper(data, encoding="cp1252")):
+                    code, out = self.run_cli(["-f", "-"])
+                self.assertEqual(code, 1)
+                self.assertIn("10,434,004", out)
 
     def test_dictionary_option_replaces_builtin_list(self):
         pw = self.write(["zorblax-quimby-frazzle"])
